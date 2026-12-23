@@ -1,0 +1,17 @@
+[
+  {
+    "name": "شوف لايف (ShoofLive)",
+    "internalName": "ShoofLive",
+    "version": 3,
+    "status": 1,
+    "apiVersion": 1,
+    "fileSize": 0,
+    "url": "https://raw.githubusercontent.com/narutoblkasm-cyber/shooflive-cs-repo/main/build/ShoofLive.cs3",
+    "iconUrl": "https://www.shooflive.watch/wp-content/uploads/2026/09/favicon.png",
+    "repositoryUrl": "https://github.com/narutoblkasm-cyber/shooflive-cs-repo",
+    "tvTypes": ["TvSeries", "Movie"],
+    "language": "ar",
+    "authors": ["shooflive-community"],
+    "description": "شوف لايف — مسلسلات وأفلام وحلقات مترجمة مع السيرفرات وروابط التحميل (نسخة متوافقة مع المشغّل الجديد)."
+  }
+]

@@ -1,0 +1,9 @@
+{
+  "name": "شوف لايف — ShoofLive (مُحدَّث)",
+  "description": "مستودع مستقل يحتوي إضافة شوف لايف المُحدَّثة بعد تحديثات الموقع والمشغّل الجديد.",
+  "iconUrl": "https://www.shooflive.watch/wp-content/uploads/2026/09/favicon.png",
+  "manifestVersion": 1,
+  "pluginLists": [
+    "https://raw.githubusercontent.com/narutoblkasm-cyber/shooflive-cs-repo/main/plugins.json"
+  ]
+}
