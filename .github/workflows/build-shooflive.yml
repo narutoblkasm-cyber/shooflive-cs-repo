@@ -33,8 +33,8 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Configure Android SDK
+        run: echo "sdk.dir=$ANDROID_HOME" > local.properties
 
       - name: Set up Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
