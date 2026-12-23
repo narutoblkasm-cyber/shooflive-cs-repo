@@ -86,13 +86,17 @@ class ShoofLive : MainAPI() {
             .filter { seen.add(it.url) }
             .map { it.toSearchItem() }
 
+        val groups = listOf(
+            "مميزات شوف لايف" to cards.filter { it.isSlide },
+            "أحدث الحلقات" to cards.filter { !it.isSlide && it.type == "episode" },
+            "المسلسلات" to cards.filter { !it.isSlide && it.type == "series" },
+            "الأفلام" to cards.filter { !it.isSlide && it.type == "movies" }
+        )
         return newHomePageResponse(
-            listOf(
-                HomePageList("مميزات شوف لايف", unique(cards.filter { it.isSlide })),
-                HomePageList("أحدث الحلقات", unique(cards.filter { !it.isSlide && it.type == "episode" })),
-                HomePageList("المسلسلات", unique(cards.filter { !it.isSlide && it.type == "series" })),
-                HomePageList("الأفلام", unique(cards.filter { !it.isSlide && it.type == "movies" }))
-            ).filter { it.items.isNotEmpty() }
+            groups.mapNotNull { (title, group) ->
+                val items = unique(group)
+                items.takeIf { it.isNotEmpty() }?.let { HomePageList(title, it) }
+            }
         )
     }
 
