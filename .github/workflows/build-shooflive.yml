@@ -1,4 +1,4 @@
-name: Build ShoofLive Plugin
+name: Build CloudStream Plugins
 
 on:
   push:
@@ -14,14 +14,14 @@ permissions:
   contents: write
 
 concurrency:
-  group: build-shooflive-${{ github.ref }}
+  group: build-plugins-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   build:
     if: "!contains(github.event.head_commit.message, '[skip ci]') && !contains(github.event.head_commit.message, '🤖')"
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
 
     steps:
       - name: Checkout repository
@@ -41,9 +41,9 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Run parser tests and build ShoofLive.cs3
+      - name: Run tests and build plugins
         run: |
-          gradle :ShoofLive:testDebugUnitTest :ShoofLive:make --no-daemon --stacktrace
+          gradle :ShoofLive:testDebugUnitTest :ShoofLive:make :Esheeq3sk:make --no-daemon --stacktrace
 
       - name: Upload ShoofLive.cs3 artifact
         uses: actions/upload-artifact@v4
@@ -51,34 +51,41 @@ jobs:
           name: ShoofLive
           path: ShoofLive/build/ShoofLive.cs3
 
-      - name: Commit and push built cs3 to build/
+      - name: Upload Esheeq3sk.cs3 artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Esheeq3sk
+          path: Esheeq3sk/build/Esheeq3sk.cs3
+
+      - name: Commit and push built cs3 files to build/
         run: |
-          if [ ! -f "ShoofLive/build/ShoofLive.cs3" ]; then
-            echo "ShoofLive.cs3 not found!"
-            exit 1
-          fi
+          set -e
           mkdir -p build
-          cp -f ShoofLive/build/ShoofLive.cs3 build/ShoofLive.cs3
+          for mod in ShoofLive Esheeq3sk; do
+            if [ ! -f "$mod/build/$mod.cs3" ]; then
+              echo "$mod.cs3 not found!"
+              exit 1
+            fi
+            cp -f "$mod/build/$mod.cs3" "build/$mod.cs3"
+          done
           python3 - <<'PY'
-          import os, re
-          sz = os.path.getsize("build/ShoofLive.cs3")
+          import json, os
           with open("plugins.json", "r", encoding="utf-8") as fh:
-              txt = fh.read()
-          def repl(m):
-              blk = m.group(0)
-              if '"internalName": "ShoofLive"' not in blk:
-                  return blk
-              return re.sub(r'("fileSize"\s*:\s*)\d+', rf'\g<1>{sz}', blk, count=1)
-          new_txt = re.sub(r'\{[^{}]*"internalName"\s*:\s*"ShoofLive"[^{}]*\}', repl, txt, flags=re.S)
-          if new_txt != txt:
-              with open("plugins.json", "w", encoding="utf-8") as fh:
-                  fh.write(new_txt)
+              data = json.load(fh)
+          for item in data:
+              name = item.get("internalName")
+              path = os.path.join("build", f"{name}.cs3")
+              if os.path.exists(path):
+                  item["fileSize"] = os.path.getsize(path)
+          with open("plugins.json", "w", encoding="utf-8") as fh:
+              json.dump(data, fh, ensure_ascii=False, indent=2)
+              fh.write("\n")
           PY
           git config --local user.email "github-actions[bot]@users.noreply.github.com"
           git config --local user.name "github-actions[bot]"
-          git add -f build/ShoofLive.cs3 plugins.json
+          git add -f build/ShoofLive.cs3 build/Esheeq3sk.cs3 plugins.json
           if ! git diff --cached --quiet; then
-            git commit -m "🤖 Build ShoofLive.cs3 [skip ci]"
+            git commit -m "🤖 Build plugins [skip ci]"
             git pull --rebase origin "$GITHUB_REF_NAME" || true
             git push
           fi

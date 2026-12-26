@@ -12,6 +12,21 @@
     "tvTypes": ["TvSeries", "Movie"],
     "language": "ar",
     "authors": ["shooflive-community"],
-    "description": "شوف لايف — مسلسلات وأفلام وحلقات مترجمة مع السيرفرات وروابط التحميل (نسخة متوافقة مع المشغّل الجديد)."
+    "description": "إضافة شوف لايف لمشاهدة المسلسلات والأفلام العربية مع دعم السيرفرات المتعددة وتجاوز حماية المشغل الجديد."
+  },
+  {
+    "name": "قصة عشق (3sk)",
+    "internalName": "Esheeq3sk",
+    "version": 1,
+    "status": 1,
+    "apiVersion": 1,
+    "fileSize": 0,
+    "url": "https://raw.githubusercontent.com/narutoblkasm-cyber/shooflive-cs-repo/main/build/Esheeq3sk.cs3",
+    "iconUrl": "https://u.3seq.cam/wp-content/uploads/2025/04/logo.png",
+    "repositoryUrl": "https://github.com/narutoblkasm-cyber/shooflive-cs-repo",
+    "tvTypes": ["TvSeries", "Movie"],
+    "language": "ar",
+    "authors": ["shooflive-community"],
+    "description": "إضافة قصة عشق (3isk) لمشاهدة المسلسلات التركية والعربية من موقع u.3seq.cam مع دعم السيرفرات المتعددة."
   }
 ]
