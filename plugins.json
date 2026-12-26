@@ -9,9 +9,14 @@
     "url": "https://raw.githubusercontent.com/narutoblkasm-cyber/shooflive-cs-repo/main/build/ShoofLive.cs3",
     "iconUrl": "https://www.shooflive.watch/wp-content/uploads/2026/09/favicon.png",
     "repositoryUrl": "https://github.com/narutoblkasm-cyber/shooflive-cs-repo",
-    "tvTypes": ["TvSeries", "Movie"],
+    "tvTypes": [
+      "TvSeries",
+      "Movie"
+    ],
     "language": "ar",
-    "authors": ["shooflive-community"],
+    "authors": [
+      "shooflive-community"
+    ],
     "description": "إضافة شوف لايف لمشاهدة المسلسلات والأفلام العربية مع دعم السيرفرات المتعددة وتجاوز حماية المشغل الجديد."
   },
   {
@@ -20,13 +25,18 @@
     "version": 1,
     "status": 1,
     "apiVersion": 1,
-    "fileSize": 0,
+    "fileSize": 42770,
     "url": "https://raw.githubusercontent.com/narutoblkasm-cyber/shooflive-cs-repo/main/build/Esheeq3sk.cs3",
     "iconUrl": "https://u.3seq.cam/wp-content/uploads/2025/04/logo.png",
     "repositoryUrl": "https://github.com/narutoblkasm-cyber/shooflive-cs-repo",
-    "tvTypes": ["TvSeries", "Movie"],
+    "tvTypes": [
+      "TvSeries",
+      "Movie"
+    ],
     "language": "ar",
-    "authors": ["shooflive-community"],
+    "authors": [
+      "shooflive-community"
+    ],
     "description": "إضافة قصة عشق (3isk) لمشاهدة المسلسلات التركية والعربية من موقع u.3seq.cam مع دعم السيرفرات المتعددة."
   }
 ]
