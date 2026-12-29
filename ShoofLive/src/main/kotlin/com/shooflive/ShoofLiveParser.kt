@@ -4,7 +4,7 @@ import java.io.ByteArrayOutputStream
 import java.net.URLDecoder
 
 /**
- * Pure parsing/decoding helpers for شوف لايف.
+ * Pure parsing/decoding helpers for شوف لايف (v4 = shoooflive.vip, plus legacy formats).
  *
  * This object has **no Android and no CloudStream dependency** on purpose: the
  * exact same code that ships inside the plugin can be compiled and executed on
@@ -13,11 +13,9 @@ import java.net.URLDecoder
  */
 object ShoofLiveParser {
 
-    const val BASE = "https://www.shooflive.watch"
+    const val BASE = "https://shooflive.vip"
     const val PLAY_HOST = "shooof.online"
     const val ALBA_HOST = "shooof.online"
-
-    // ------------------------------------------------------------------ models
 
     data class Card(
         val type: String,
@@ -25,31 +23,49 @@ object ShoofLiveParser {
         val title: String,
         val poster: String?,
         val episode: Int?,
-        val isSlide: Boolean = false
+        val isSlide: Boolean = false,
+        val season: Int? = null
     )
 
     data class Server(val name: String, val href: String)
 
-    // ------------------------------------------------------------------ regexes
+    data class PageMeta(
+        val title: String? = null,
+        val poster: String? = null,
+        val plot: String? = null,
+        val embedUrl: String? = null,
+        val sources: List<String> = emptyList()
+    )
 
-    private val ARTICLE_RE = Regex("<article[^>]*>(.*?)</article>", RegexOption.DOT_MATCHES_ALL)
+    private val ARTICLE_RE = Regex("<article([^>]*)>(.*?)</article>", RegexOption.DOT_MATCHES_ALL)
     private val ARTICLE_CLASS_RE = Regex("class=\"([^\"]*)\"")
     private val CARD_LINK_RE = Regex(
-        """href=["'](https?://(?:www\.)?shooflive\.(?:watch|cc|xyz|art)/(series|movies|episode)/[^"'#?]+)["']"""
+        """href=["'](https?://(?:www\.)?shooflive\.(?:vip|watch|cc|xyz|art|net|com)/(series|episode|episodes|movies|films|tvshows)/[^"'#?]+)["']"""
     )
     private val OLD_BASE_RE = Regex(
-        """^https?://(?:www\.)?shooflive\.(?:watch|cc|xyz|art)/""",
+        """^https?://(?:www\.)?shooflive\.(?:vip|watch|cc|xyz|art|net|com)/""",
         RegexOption.IGNORE_CASE
     )
-    private val TITLE_ATTR_RE = Regex("title=\"([^\"]*)\"")
+    private val TITLE_ATTR_RE = Regex("title=[\"']([^\"']+)[\"']")
     private val TITLE_DIV_RE = Regex("<div class=\"title\">(.*?)</div>", RegexOption.DOT_MATCHES_ALL)
-    private val DATA_SRC_RE = Regex("data-src=\"([^\"]+)\"")
+    private val H2_IMG_ALT_RE = Regex("<h2[^>]*>\\s*<img[^>]*alt=[\"']([^\"']*)[\"']")
+    private val DATA_SRC_RE = Regex("data-(?:img|src|srcset)=[\"']([^\"']+)[\"']")
     private val DATA_SRC_UNQUOTED_RE = Regex("data-src=([^\\s>]+)")
-    private val SRCSET_RE = Regex("srcset=\"([^\"]+)\"")
-    private val IMG_SRC_RE = Regex("<img[^>]+src=\"([^\"]+)\"")
+    private val SRCSET_RE = Regex("srcset=[\"']([^\"']+)[\"']")
+    private val IMG_SRC_RE = Regex("<img[^>]+src=[\"']([^\"']+)[\"']")
     private val EPISODE_BOX_RE = Regex("episodeNum[^>]*>(.*?)</div>", RegexOption.DOT_MATCHES_ALL)
+    private val HC_EP_RE = Regex("class=\"hc-n\"[^>]*>[\\s\\S]*?<b>\\s*(\\d+)\\s*</b>")
+    private val SV_EP_RE = Regex(
+        """<a[^>]*href=["']([^"']*/(?:episode|episodes)/[^"']+)["'][^>]*data-ep=["'](\d+)["'][^>]*>([\s\S]*?)</a>"""
+    )
+    private val SV_EPOS_RE = Regex(
+        """<a[^>]*href=["']([^"']*/(?:episode|episodes)/[^"']+)["'][^>]*>([\s\S]*?)</a>"""
+    )
     private val SPAN_NUMBER_RE = Regex("<span[^>]*>(\\d+)</span>")
     private val H1_RE = Regex("<h1[^>]*>(.*?)</h1>", RegexOption.DOT_MATCHES_ALL)
+    private val OG_TITLE_RE = Regex("property=[\"']og:title[\"'][^>]+content=[\"']([^\"']+)[\"']")
+    private val OG_IMAGE_RE = Regex("property=[\"']og:image[\"'][^>]+content=[\"']([^\"']+)[\"']")
+    private val META_DESC_RE = Regex("<meta[^>]+name=[\"']description[\"'][^>]+content=[\"']([^\"']*)[\"']")
     private val SINGLE_SERIES_RE =
         Regex("<div class=\"singleSeries\"[^>]*>(.*?)</div>\\s*</div>", RegexOption.DOT_MATCHES_ALL)
     private val LD_JSON_RE = Regex(
@@ -58,13 +74,13 @@ object ShoofLiveParser {
     )
     private val THUMBNAIL_RE = Regex("\"thumbnailUrl\"\\s*:\\s*\\[?\\s*\"([^\"]+)\"")
     private val LD_IMAGE_RE = Regex("\"image\"\\s*:\\s*\\[?\\s*\"([^\"]+)\"")
+    private val LD_DESCRIPTION_RE = Regex("\"description\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"")
     private val LD_EMBED_RE = Regex("\"embedUrl\"\\s*:\\s*\"?([^\",]+)\"?")
-    private val IFRAME_RE = Regex("<iframe[^>]*src=\"([^\"]+)\"", RegexOption.DOT_MATCHES_ALL)
+    private val IFRAME_RE = Regex("<iframe[^>]*src=[\"']([^\"']+)[\"']", RegexOption.DOT_MATCHES_ALL)
     private val ALBA_MENU_RE = Regex(
         "<a[^>]*class=\"[^\"]*aplr-link[^\"]*\"[^>]*href=\"([^\"]+)\"[^>]*>(.*?)</a>",
         RegexOption.DOT_MATCHES_ALL
     )
-    // New player (`shooof.online/play/<slug>`): `<script type="application/json" id="sp-data">`
     private val SP_DATA_RE = Regex(
         """<script[^>]*id=["']sp-data["'][^>]*>([\s\S]*?)</script>"""
     )
@@ -90,6 +106,9 @@ object ShoofLiveParser {
     private val PACKER_WORD_RE = Regex("\\b[a-zA-Z0-9_]+\\b")
     private val VOE_PAYLOAD_RE = Regex("\\[\\s*\"([^\"]{40,})\"\\s*]")
     private val VOE_REDIRECT_RE = Regex("window\\.location\\.href\\s*=\\s*'([^']+)';")
+    private val JS_UNICODE_RE = Regex("\\\\u([0-9a-fA-F]{4})")
+    private val PM_VIDEO_DATA_RE = Regex("var pm_video_data\\s*=\\s*\\{([\\s\\S]*?)\\}\\s*;")
+    private val PM_SOURCES_RE = Regex("window\\.pmEpisodeSources\\s*=\\s*(\\[[\\s\\S]*?\\])\\s*;")
 
     // ------------------------------------------------------------------ text helpers
 
@@ -111,20 +130,21 @@ object ShoofLiveParser {
         return out
     }
 
-    fun clean(input: String): String =
-        decodeEntities(input.replace(Regex("<[^>]*>"), " ")).replace(Regex("\\s+"), " ").trim()
+    /** Unescapes JS `\u003Ciframe src=\u0022...\u0022` strings emitted by the site. */
+    fun decodeJsEscapes(input: String): String {
+        var out = JS_UNICODE_RE.replace(input) { m ->
+            runCatching { m.groupValues[1].toInt(16).toChar().toString() }.getOrDefault(m.value)
+        }
+        out = out.replace("\\/", "/").replace("\\\"", "\"").replace("\\'", "'")
+        return out
+    }
 
-    /**
-     * Normalises a URL taken out of the markup.
-     *
-     * The theme sometimes leaves stray whitespace (spaces, newlines) inside the
-     * `src` attribute — e.g. `https://anafast.cyou/embed-xxx.html\n\n`. OkHttp
-     * refuses such a URL (illegal characters), so the request would fail with
-     * an exception instead of a normal 404. Every whitespace character is
-     * therefore removed before the URL is used.
-     */
+    fun clean(input: String): String =
+        decodeEntities(decodeJsEscapes(input.replace(Regex("<[^>]*>"), " ")))
+            .replace(Regex("\\s+"), " ").trim()
+
     fun normalizeUrl(input: String): String {
-        val cleaned = decodeEntities(input)
+        val cleaned = decodeJsEscapes(decodeEntities(input))
             .replace("\\/", "/")
             .filterNot { it.isWhitespace() }
         return if (cleaned.startsWith("//")) "https:$cleaned" else cleaned
@@ -145,23 +165,33 @@ object ShoofLiveParser {
 
     // ------------------------------------------------------------------ cards
 
-    /** Cards of the home page (including the hero slider), archives and series pages. */
+    /** Cards of the home page (including hero slides), archives, search and series pages. */
     fun parseCards(html: String): List<Card> {
         val out = mutableListOf<Card>()
         for (m in ARTICLE_RE.findAll(html)) {
-            val block = m.groupValues[1]
-            val cls = ARTICLE_CLASS_RE.find(block)?.groupValues?.get(1).orEmpty()
-            val isSlide = cls.contains("slx-")
+            val attrs = m.groupValues[1]
+            val block = m.groupValues[2]
+            val cls = ARTICLE_CLASS_RE.find(attrs)?.groupValues?.get(1).orEmpty()
+            val isSlide = cls.contains("sl-txt") || cls.contains("slx-")
 
             val link = CARD_LINK_RE.find(block) ?: continue
             val url = canonicalUrl(link.groupValues[1])
-            val type = link.groupValues[2]
+            val type = normalizeType(link.groupValues[2])
 
-            val titleAttr = TITLE_ATTR_RE.find(block)?.groupValues?.get(1)?.let { clean(it) }
-            val titleDiv = TITLE_DIV_RE.find(block)?.let { clean(it.groupValues[1]) }
-            var title = titleAttr?.takeIf { it.isNotBlank() }
-                ?: titleDiv?.takeIf { it.isNotBlank() }
-                ?: ""
+            var title = (if (isSlide) H2_IMG_ALT_RE.find(block)?.groupValues?.get(1) else null)
+                ?.let { clean(it) }.orEmpty()
+            if (title.isBlank()) {
+                title = TITLE_ATTR_RE.find(block)?.groupValues?.get(1)?.let { clean(it) }.orEmpty()
+            }
+            if (title.isBlank()) {
+                title = TITLE_DIV_RE.find(block)?.let { clean(it.groupValues[1]) }.orEmpty()
+            }
+            if (title.isBlank() && cls.contains("sl-sc")) {
+                // `<article class="sl-sc">` has `<span class="sl-tx"><b>...</b></span>`
+                val tx = Regex("<span class=\"sl-tx\">(.*?)</span>", RegexOption.DOT_MATCHES_ALL)
+                    .find(block)?.groupValues?.get(1)
+                title = tx?.let { clean(it) }.orEmpty()
+            }
             if (title.isBlank()) title = slugToTitle(url)
 
             out += Card(
@@ -169,14 +199,44 @@ object ShoofLiveParser {
                 url = url,
                 title = title,
                 poster = extractPoster(block),
-                episode = extractEpisodeNumber(block),
-                isSlide = isSlide
+                episode = extractEpisodeNumber(block) ?: episodeOf(title),
+                isSlide = isSlide,
+                season = seasonOf(title)
             )
         }
         return out
     }
 
-    /** Cards of the "smart search" result page (`a.slv2-card`). */
+    /** Episode tiles of a `/series/<slug>/` page (`.sv-eg a[data-ep]`). */
+    fun parseSeriesEpisodes(html: String, poster: String? = null): List<Card> {
+        val out = mutableListOf<Card>()
+        val seen = mutableSetOf<String>()
+        for (m in SV_EP_RE.findAll(html)) {
+            val url = canonicalUrl(m.groupValues[1])
+            if (!seen.add(url)) continue
+            val num = m.groupValues[2].toIntOrNull()
+            val body = m.groupValues[3]
+            val title = TITLE_ATTR_RE.find(m.value)?.groupValues?.get(1)?.let { clean(it) }
+                ?.takeIf { it.isNotBlank() }
+                ?: Regex("<span class=\"sv-t\">(.*?)</span>", RegexOption.DOT_MATCHES_ALL)
+                    .find(body)?.let { clean(it.groupValues[1]) }
+                ?: (if (num != null) "الحلقة $num" else slugToTitle(url))
+            out += Card("episode", url, title, extractPoster(body) ?: poster, num ?: episodeOf(title), false, seasonOf(title))
+        }
+        // Fallback for series pages whose tiles do not carry data-ep
+        if (out.isEmpty()) {
+            for (m in SV_EPOS_RE.findAll(html)) {
+                val url = canonicalUrl(m.groupValues[1])
+                if (!seen.add(url) || !url.contains("/episode/")) continue
+                val title = TITLE_ATTR_RE.find(m.value)?.groupValues?.get(1)?.let { clean(it) }
+                    ?.takeIf { it.isNotBlank() } ?: slugToTitle(url)
+                out += Card("episode", url, title, extractPoster(m.groupValues[2]) ?: poster, episodeOf(title), false, seasonOf(title))
+            }
+        }
+        return out
+    }
+
+    /** Cards of the old "smart search" result page (`a.slv2-card`). */
     fun parseSearchCards(html: String): List<Card> {
         val out = mutableListOf<Card>()
         for (m in SEARCH_CARD_RE.findAll(html)) {
@@ -184,13 +244,19 @@ object ShoofLiveParser {
             val body = m.groupValues[2]
             val link = CARD_LINK_RE.find(attrs) ?: continue
             val url = canonicalUrl(link.groupValues[1])
-            val type = link.groupValues[2]
+            val type = normalizeType(link.groupValues[2])
             val name = SEARCH_NAME_RE.find(body)?.let { clean(it.groupValues[1]) }
                 ?: TITLE_ATTR_RE.find(attrs)?.groupValues?.get(1)?.let { clean(it) }
                 ?: slugToTitle(url)
             out += Card(type, url, name, extractPoster(body), null)
         }
         return out
+    }
+
+    private fun normalizeType(raw: String): String = when (raw.lowercase()) {
+        "episodes", "episode" -> "episode"
+        "movies", "films" -> "movies"
+        else -> "series"
     }
 
     fun extractPoster(block: String): String? {
@@ -203,13 +269,15 @@ object ShoofLiveParser {
             }
         }
         IMG_SRC_RE.findAll(block).forEach { candidates += it.groupValues[1] }
-        return candidates.firstOrNull {
+        return candidates.map { normalizeUrl(it) }.firstOrNull {
             it.startsWith("http") && !it.contains("data:") &&
-                    !it.contains("placeholder") && !it.contains("wp-content/themes")
+                    !it.contains("placeholder") && !it.contains("grey.gif") &&
+                    !it.contains("wp-content/themes")
         }
     }
 
     fun extractEpisodeNumber(block: String): Int? {
+        HC_EP_RE.find(block)?.groupValues?.get(1)?.toIntOrNull()?.let { return it }
         val box = EPISODE_BOX_RE.find(block)?.groupValues?.get(1) ?: return null
         return SPAN_NUMBER_RE.findAll(box).lastOrNull()?.groupValues?.get(1)?.toIntOrNull()
     }
@@ -219,7 +287,42 @@ object ShoofLiveParser {
     fun episodeOf(text: String): Int? =
         EPISODE_TITLE_RE.find(text)?.groupValues?.get(1)?.toIntOrNull()
 
-    // ------------------------------------------------------------------ page helpers
+    // ------------------------------------------------------------------ page metadata
+
+    /** Reads OpenGraph / JSON-LD / `pm_video_data` / `window.pmEpisodeSources`. */
+    fun pageMeta(html: String): PageMeta {
+        val videoData = PM_VIDEO_DATA_RE.find(html)?.groupValues?.get(1).orEmpty()
+        val title = Regex("""title\s*:\s*['"]([^'"]+)['"]""").find(videoData)?.groupValues?.get(1)
+            ?.let { clean(it) }
+            ?: OG_TITLE_RE.find(html)?.groupValues?.get(1)?.let { clean(it) }
+            ?: firstH1(html).takeIf { it.isNotBlank() }
+            ?: Regex("<title[^>]*>(.*?)</title>", RegexOption.DOT_MATCHES_ALL)
+                .find(html)?.groupValues?.get(1)?.let { clean(it)?.replace(Regex("\\s*-\\s*شوف لايف\\s*$"), "") }
+
+        val poster = OG_IMAGE_RE.find(html)?.groupValues?.get(1)?.let { canonicalUrl(it) }
+            ?: Regex("""thumb_url\s*:\s*["']([^"']+)["']""").find(videoData)?.groupValues?.get(1)
+                ?.let { canonicalUrl(it) }
+            ?: ldThumbnail(html)
+
+        val plot = META_DESC_RE.find(html)?.groupValues?.get(1)?.let { clean(it) }
+            ?.takeIf { it.isNotBlank() && !it.startsWith("شوف لايف –") }
+            ?: ldDescription(html)
+
+        val embed = Regex("""embed_url\s*:\s*["']([^"']+)["']""").find(videoData)?.groupValues?.get(1)
+            ?.let { canonicalUrl(it) }
+            ?: ldEmbedUrl(html)
+
+        val sources = PM_SOURCES_RE.find(html)?.groupValues?.get(1)
+            ?.let { runCatching { org.json.JSONArray(it) }.getOrNull() }
+            ?.let { arr ->
+                (0 until arr.length()).mapNotNull { i ->
+                    decodeJsEscapes(arr.optString(i)).takeIf { s -> s.isNotBlank() }
+                }
+            }
+            ?: emptyList()
+
+        return PageMeta(title, poster, plot, embed, sources)
+    }
 
     fun firstH1(html: String): String =
         H1_RE.find(html)?.let { clean(it.groupValues[1]) }.orEmpty()
@@ -239,9 +342,13 @@ object ShoofLiveParser {
         val raw = ldJson(html) ?: return null
         val thumb = THUMBNAIL_RE.find(raw)?.groupValues?.get(1)
             ?: LD_IMAGE_RE.find(raw)?.groupValues?.get(1)
-        return thumb
-            ?.replace("\\/", "/")
-            ?.takeIf { it.startsWith("http") }
+        return thumb?.let { normalizeUrl(it) }?.takeIf { it.startsWith("http") }
+    }
+
+    fun ldDescription(html: String): String? {
+        val raw = ldJson(html) ?: return null
+        val match = LD_DESCRIPTION_RE.find(raw)?.groupValues?.get(1) ?: return null
+        return clean("\"$match\"").replace(Regex("^\"|\"$"), "").trim().takeIf { it.isNotBlank() }
     }
 
     fun firstIframe(html: String): String? =
@@ -258,7 +365,7 @@ object ShoofLiveParser {
     /** The `embedUrl` of the JSON-LD block (`/embed/<id>/` of the site). */
     fun ldEmbedUrl(html: String): String? =
         ldJson(html)?.let { LD_EMBED_RE.find(it)?.groupValues?.get(1) }
-            ?.replace("\\/", "/")
+            ?.let { normalizeUrl(it) }
             ?.takeIf { it.startsWith("http") }
 
     /** The `shooof.online/play/<slug>` iframe of the current item page. */
@@ -270,7 +377,7 @@ object ShoofLiveParser {
         return null
     }
 
-    /** The AlbaPlayer iframe of a legacy item page. */
+    /** The AlbaPlayer iframe of an item page. */
     fun albaBase(html: String): String? {
         for (m in IFRAME_RE.findAll(html)) {
             val src = normalizeUrl(m.groupValues[1])
@@ -280,9 +387,8 @@ object ShoofLiveParser {
     }
 
     /**
-     * Servers of the new `shooof.online/play/<slug>` player, read from
-     * `<script type="application/json" id="sp-data">{"servers":[...]}</script>`.
-     * Each entry's `src` is the actual embed URL (cdnplus.sbs, voe.sx, …).
+     * Servers of the player, read from `<script type="application/json" id="sp-data">`
+     * (`servers[].src`), e.g. cdnplus.sbs / voe.sx / anafast.cyou.
      */
     fun parsePlayerServers(html: String): List<Server> {
         val data = SP_DATA_RE.find(html)?.groupValues?.get(1) ?: return emptyList()
@@ -299,12 +405,12 @@ object ShoofLiveParser {
         return out
     }
 
-    /** `<noscript><iframe src="…">` fallback of the new player. */
+    /** `<noscript><iframe src="...">` fallback of the player. */
     fun playerIframe(html: String): String? =
         NOSCRIPT_IFRAME_RE.find(html)?.groupValues?.get(1)?.let { normalizeUrl(it) }
             ?.takeIf { it.startsWith("http") }
 
-    /** The server menu of an AlbaPlayer page. */
+    /** The server menu of a legacy AlbaPlayer page. */
     fun parseAlbaMenu(html: String): List<Server> =
         ALBA_MENU_RE.findAll(html)
             .map {
@@ -319,10 +425,7 @@ object ShoofLiveParser {
 
     fun voePayload(html: String): String? = VOE_PAYLOAD_RE.find(html)?.groupValues?.get(1)
 
-    /**
-     * The legacy server list of the theme (`serversList li[data-server]`).
-     * Kept for compatibility in case the template renders its own list again.
-     */
+    /** Legacy server list of the old theme (`serversList li[data-server]`). */
     fun legacyServers(html: String): List<Server> {
         val out = mutableListOf<Server>()
         for (m in LEGACY_ITEM_RE.findAll(html)) {
@@ -349,10 +452,6 @@ object ShoofLiveParser {
 
     // ------------------------------------------------------------------ P.A.C.K.E.R.
 
-    /**
-     * Unpacks the P.A.C.K.E.R. payload used by vidspeed/uqload: every base-N
-     * word of the script is replaced by the matching symbol table entry.
-     */
     fun unPacker(html: String?): String? {
         if (html.isNullOrBlank()) return null
         val match = PACKER_EVAL_RE.find(html) ?: return null
@@ -376,7 +475,6 @@ object ShoofLiveParser {
         return out.toString()
     }
 
-    /** Every `file:"…"` (+ optional `label:"…"`) pair inside a JWPlayer block. */
     fun sourcePairs(script: String): List<Pair<String, String?>> {
         val regex = Regex(
             """file\s*:\s*["'](https?://[^"']+)["'](?:\s*,\s*label\s*:\s*["']([^"']*)["'])?"""
@@ -425,11 +523,6 @@ object ShoofLiveParser {
     fun base64Decode(input: String): String? =
         base64DecodeBytes(input)?.let { String(it, Charsets.ISO_8859_1) }
 
-    /**
-     * VOE hides the stream inside `<script type="application/json">["…"]`.
-     * Chain: rot13 → markers become `_` → drop `_` → base64 → shift chars by
-     * -3 → reverse → base64 → JSON.
-     */
     fun decryptVoe(encoded: String): String? {
         return try {
             var s = rot13(encoded)
