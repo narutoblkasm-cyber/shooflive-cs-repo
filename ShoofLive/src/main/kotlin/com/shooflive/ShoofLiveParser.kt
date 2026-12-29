@@ -365,8 +365,8 @@ object ShoofLiveParser {
     /** The `embedUrl` of the JSON-LD block (`/embed/<id>/` of the site). */
     fun ldEmbedUrl(html: String): String? =
         ldJson(html)?.let { LD_EMBED_RE.find(it)?.groupValues?.get(1) }
-            ?.let { normalizeUrl(it) }
-            ?.takeIf { it.startsWith("http") }
+            ?.let { canonicalUrl(it) }
+            ?.takeIf { it.startsWith("$BASE/") }
 
     /** The `shooof.online/play/<slug>` iframe of the current item page. */
     fun playerBase(html: String): String? {
