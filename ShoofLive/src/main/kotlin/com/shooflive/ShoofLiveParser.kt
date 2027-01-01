@@ -13,7 +13,7 @@ import java.net.URLDecoder
  */
 object ShoofLiveParser {
 
-    const val BASE = "https://shooflive.vip"
+    const val BASE = "https://shooflive.cloud"
     const val PLAY_HOST = "shooof.online"
     const val ALBA_HOST = "shooof.online"
 
@@ -40,10 +40,11 @@ object ShoofLiveParser {
     private val ARTICLE_RE = Regex("<article([^>]*)>(.*?)</article>", RegexOption.DOT_MATCHES_ALL)
     private val ARTICLE_CLASS_RE = Regex("class=\"([^\"]*)\"")
     private val CARD_LINK_RE = Regex(
-        """href=["'](https?://(?:www\.)?shooflive\.(?:vip|watch|cc|xyz|art|net|com)/(series|episode|episodes|movies|films|tvshows)/[^"'#?]+)["']"""
+        """href=["']((?:https?://(?:www\.)?shooflive\.[a-z]+|)/(series|episode|episodes|movies|films|tvshows)/[^"'#?]*)["']""",
+        RegexOption.IGNORE_CASE
     )
     private val OLD_BASE_RE = Regex(
-        """^https?://(?:www\.)?shooflive\.(?:vip|watch|cc|xyz|art|net|com)/""",
+        """^https?://(?:www\.)?shooflive\.[a-z]+/""",
         RegexOption.IGNORE_CASE
     )
     private val TITLE_ATTR_RE = Regex("title=[\"']([^\"']+)[\"']")
@@ -151,8 +152,17 @@ object ShoofLiveParser {
     }
 
     /** Rewrites every historical site domain / www variant to the canonical URL. */
-    fun canonicalUrl(input: String): String =
-        OLD_BASE_RE.replace(normalizeUrl(input)) { "$BASE/" }
+    fun canonicalUrl(input: String): String {
+        val raw = normalizeUrl(input)
+        val absolute = when {
+            raw.startsWith("http://") || raw.startsWith("https://") -> raw
+            raw.startsWith("//") -> "https:$raw"
+            raw.startsWith("/") -> "$BASE$raw"
+            raw.isNotBlank() -> "$BASE/$raw"
+            else -> raw
+        }
+        return OLD_BASE_RE.replace(absolute) { "$BASE/" }
+    }
 
     fun slugToTitle(url: String): String {
         val slug = url.trimEnd('/').substringAfterLast('/')
@@ -269,11 +279,13 @@ object ShoofLiveParser {
             }
         }
         IMG_SRC_RE.findAll(block).forEach { candidates += it.groupValues[1] }
-        return candidates.map { normalizeUrl(it) }.firstOrNull {
-            it.startsWith("http") && !it.contains("data:") &&
-                    !it.contains("placeholder") && !it.contains("grey.gif") &&
-                    !it.contains("wp-content/themes")
-        }
+        return candidates
+            .map { canonicalUrl(it) }
+            .firstOrNull {
+                it.startsWith("http") && !it.contains("data:") &&
+                        !it.contains("placeholder") && !it.contains("grey.gif") &&
+                        !it.contains("wp-content/themes")
+            }
     }
 
     fun extractEpisodeNumber(block: String): Int? {
@@ -342,7 +354,7 @@ object ShoofLiveParser {
         val raw = ldJson(html) ?: return null
         val thumb = THUMBNAIL_RE.find(raw)?.groupValues?.get(1)
             ?: LD_IMAGE_RE.find(raw)?.groupValues?.get(1)
-        return thumb?.let { normalizeUrl(it) }?.takeIf { it.startsWith("http") }
+        return thumb?.let { canonicalUrl(it) }?.takeIf { it.startsWith("http") }
     }
 
     fun ldDescription(html: String): String? {
@@ -353,12 +365,14 @@ object ShoofLiveParser {
 
     fun firstIframe(html: String): String? =
         IFRAME_RE.find(html)?.groupValues?.get(1)?.let { normalizeUrl(it) }
+            ?.let { if (it.startsWith("//")) "https:$it" else it }
             ?.takeIf { it.startsWith("http") }
 
     /** Every iframe of the page (in document order). */
     fun allIframes(html: String): List<String> =
         IFRAME_RE.findAll(html)
             .map { normalizeUrl(it.groupValues[1]) }
+            .map { if (it.startsWith("//")) "https:$it" else it }
             .filter { it.startsWith("http") }
             .toList()
 

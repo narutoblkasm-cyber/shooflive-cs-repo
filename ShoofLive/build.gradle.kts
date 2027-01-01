@@ -3,7 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-version = 4
+version = 5
 
 cloudstream {
     description = "شوف لايف (ShoofLive) — مسلسلات وأفلام وحلقات مترجمة مع كل السيرفرات وروابط التحميل."
@@ -17,7 +17,7 @@ cloudstream {
         "Movie"
     )
 
-    iconUrl = "https://shooflive.vip/templates/shooflive/img/favicon-32x32.png?v=4"
+    iconUrl = "https://shooflive.cloud/templates/shooflive/img/favicon-32x32.png?v=4"
 }
 
 repositories {

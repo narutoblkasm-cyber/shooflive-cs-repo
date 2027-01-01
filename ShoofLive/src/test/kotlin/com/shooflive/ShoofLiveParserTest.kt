@@ -65,14 +65,14 @@ class ShoofLiveParserTest {
     fun parsesV4ItemMetadataAndPlayerSources() {
         val episode = ShoofLiveParser.pageMeta(fixture("v4_episode.html"))
         assertEquals("مسلسل أشرف تيك الحلقة 3 مترجمة", episode.title)
-        assertEquals("https://shooflive.vip/uploads/thumbs/wp-15173.webp", episode.poster)
+        assertEquals("${ShoofLiveParser.BASE}/uploads/thumbs/wp-15173.webp", episode.poster)
         assertTrue(episode.plot.orEmpty().contains("أشرف تيك"))
         assertEquals(1, episode.sources.size)
         assertTrue(episode.sources.first().contains("https://shooof.online/albaplayer/esref-tek-2026-s01e003"))
 
         val movie = ShoofLiveParser.pageMeta(fixture("v4_movie.html"))
         assertEquals("فيلم Crappy Birthday to You 2026 مترجم", movie.title)
-        assertTrue(movie.poster.orEmpty().startsWith("https://shooflive.vip/"))
+        assertTrue(movie.poster.orEmpty().startsWith("${ShoofLiveParser.BASE}/"))
         assertEquals(1, movie.sources.size)
         assertTrue(movie.sources.first().contains("shooof.online/albaplayer/crappy-birthday-to-you-2026"))
     }
@@ -89,6 +89,23 @@ class ShoofLiveParserTest {
         assertTrue(servers.any { it.href.contains("vidspeed.cyou/embed-") })
         assertTrue(servers.any { it.href.contains("vk.com/video_ext.php") && it.href.contains("&id=") })
         assertEquals("https://cdnplus.sbs/embed-qcwy7g9hue6f.html", ShoofLiveParser.playerIframe(html))
+    }
+
+    @Test
+    fun parsesRelativeCloudLinks() {
+        val html = """
+            <article class="sl-txt on"><h2><img alt="مسلسل تجريبي"></h2><a class="sl-play" href="/series/test-series/">شاهد الآن</a></article>
+            <article class="hc"><a href="/episode/test-ep-1/" title="مسلسل تجريبي الحلقة 1"><em class="hc-n"><small>حلقة</small><b>1</b></em><span class="hc-p"><img src="/uploads/t.jpg"></span></a></article>
+            <article class="sl-sc"><a href="/series/test-series/" title="مسلسل تجريبي"><span class="sl-cv"><img src="/uploads/c.jpg"></span><span class="sl-tx"><b>مسلسل تجريبي</b></span></a></article>
+        """.trimIndent()
+        val cards = ShoofLiveParser.parseCards(html)
+        assertEquals(3, cards.size)
+        assertTrue(cards.all { it.url.startsWith("${ShoofLiveParser.BASE}/") })
+        assertEquals("مسلسل تجريبي", cards[0].title)
+        assertTrue(cards[0].isSlide)
+        assertEquals(1, cards[1].episode)
+        assertEquals("episode", cards[1].type)
+        assertEquals("series", cards[2].type)
     }
 
     @Test
